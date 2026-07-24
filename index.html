@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CITY DRIVER // Realistic 3D Driving Simulator</title>
+    <meta name="description" content="A realistic 3D city driving simulator built with HTML, CSS, Three.js and Web Audio API. Steer, shift gears, obey traffic laws, and complete missions.">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Custom Cursor -->
+    <div id="custom-cursor"></div>
+
+    <!-- Animated Loading Screen -->
+    <div id="loading-screen" class="screen active">
+        <div class="loading-container">
+            <h1 class="neon-title glitched" data-text="CITY DRIVER">CITY DRIVER</h1>
+            <div class="wireframe-car-loader">
+                <div class="loader-car-body"></div>
+                <div class="loader-wheel wheel-l"></div>
+                <div class="loader-wheel wheel-r"></div>
+            </div>
+            <div class="loading-bar-container">
+                <div id="loading-bar-fill"></div>
+            </div>
+            <div class="loading-status">INITIALIZING 3D ENGINE...</div>
+        </div>
+    </div>
+
+    <!-- Game Viewport Container -->
+    <div id="game-container">
+        <!-- 3D Canvas element will be appended here by Three.js -->
+
+        <!-- Dynamic HUD Overlay (Visible during gameplay) -->
+        <div id="hud" class="hud-container hidden">
+            <!-- Top HUD Bar: Mission & Stats -->
+            <div class="hud-top">
+                <div class="hud-card" id="hud-mission-card">
+                    <span class="hud-label">CURRENT TASK</span>
+                    <span class="hud-value neon-blue-text" id="hud-mission-instruction">INITIALIZING...</span>
+                </div>
+                <div class="hud-card" id="hud-score-card">
+                    <span class="hud-label">COINS EARNED</span>
+                    <span class="hud-value neon-yellow-text" id="hud-score">0</span>
+                </div>
+                <div class="hud-card" id="hud-violations-card">
+                    <span class="hud-label">VIOLATIONS / PENALTIES</span>
+                    <span class="hud-value neon-red-text" id="hud-violations">0</span>
+                </div>
+            </div>
+
+            <!-- Dashboard Overlays -->
+            <div class="dashboard-wrapper">
+                <!-- Left Section: Minimap & Compass -->
+                <div class="dash-section dash-left">
+                    <div class="minimap-container">
+                        <canvas id="minimap-canvas" width="120" height="120"></canvas>
+                        <div class="compass-needle" id="compass-needle">▲</div>
+                    </div>
+                    <!-- Signal Indicators -->
+                    <div class="blinker-panel">
+                        <div class="blinker-arrow" id="blinker-l">◀</div>
+                        <div class="blinker-icon" id="indicator-headlights">💡</div>
+                        <div class="blinker-arrow" id="blinker-r">▶</div>
+                    </div>
+                </div>
+
+                <!-- Center Section: Steering Wheel -->
+                <div class="dash-section dash-center">
+                    <div id="steering-wheel-container">
+                        <svg id="steering-wheel" viewBox="0 0 200 200">
+                            <!-- Outer Rim -->
+                            <circle cx="100" cy="100" r="85" stroke="#1c1c24" stroke-width="18" fill="none" />
+                            <circle cx="100" cy="100" r="76" stroke="#2a2a35" stroke-width="2" fill="none" />
+                            <!-- Grips -->
+                            <rect x="94" y="8" width="12" height="12" rx="3" fill="#ff007f" />
+                            <!-- Spokes -->
+                            <path d="M 18 100 L 80 100 Q 100 110 120 100 L 182 100 M 100 115 L 100 178" stroke="#2d2d3d" stroke-width="16" stroke-linecap="round" fill="none" />
+                            <path d="M 22 100 L 178 100" stroke="#3d3d52" stroke-width="4" />
+                            <!-- Center cap -->
+                            <circle cx="100" cy="100" r="32" fill="#222" stroke="#444" stroke-width="4" />
+                            <circle cx="100" cy="100" r="16" fill="#111" />
+                            <text x="100" y="104" font-family="Orbitron" font-size="10" font-weight="bold" fill="#00f0ff" text-anchor="middle">DR</text>
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- Right Section: Speedometer, Gears & Gas Tank -->
+                <div class="dash-section dash-right">
+                    <!-- Gauge Cluster -->
+                    <div class="gauge-cluster">
+                        <!-- Digital Speed & Gear -->
+                        <div class="hud-speedometer-container">
+                            <svg class="speedometer-ring" width="100" height="100">
+                                <circle class="ring-bg" cx="50" cy="50" r="42"></circle>
+                                <circle class="ring-fill" id="speed-ring" cx="50" cy="50" r="42"></circle>
+                            </svg>
+                            <div class="speed-text-container">
+                                <span id="hud-speed" class="speed-num">0</span>
+                                <span class="speed-unit">KM/H</span>
+                            </div>
+                        </div>
+
+                        <!-- Secondary gauges (Fuel / Integrity) -->
+                        <div class="bar-gauges">
+                            <div class="gauge-row">
+                                <span class="gauge-lbl">FUEL</span>
+                                <div class="gauge-bar-bg">
+                                    <div id="gauge-fuel-fill" class="gauge-bar-fill fuel-color" style="width: 100%"></div>
+                                </div>
+                            </div>
+                            <div class="gauge-row">
+                                <span class="gauge-lbl">DAMAGE</span>
+                                <div class="gauge-bar-bg">
+                                    <div id="gauge-damage-fill" class="gauge-bar-fill damage-color" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Gear Shifter -->
+                    <div id="gear-shifter-container">
+                        <div class="shifter-slot"></div>
+                        <div class="gear-positions">
+                            <div class="gear-pos" data-gear="P">P</div>
+                            <div class="gear-pos" data-gear="R">R</div>
+                            <div class="gear-pos" data-gear="N">N</div>
+                            <div class="gear-pos" data-gear="D">D</div>
+                        </div>
+                        <div id="shifter-knob" class="gear-D">
+                            <div class="knob-cap"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Virtual Pedals (For touch and mouse interactives) -->
+            <div class="pedals-container">
+                <div class="pedal-btn" id="btn-pedal-brake">
+                    <div class="pedal-plate"></div>
+                    <span class="pedal-lbl">BRAKE</span>
+                </div>
+                <div class="pedal-btn" id="btn-pedal-gas">
+                    <div class="pedal-plate"></div>
+                    <span class="pedal-lbl">ACCEL</span>
+                </div>
+            </div>
+
+            <!-- Auxiliary Controls (Blinkers/Camera) -->
+            <div class="controls-overlay">
+                <button id="btn-camera-view" class="hud-btn-circle" title="Change Camera View">🎥</button>
+                <button id="btn-lights-toggle" class="hud-btn-circle" title="Toggle Headlights">💡</button>
+                <button id="btn-hazard-toggle" class="hud-btn-circle" title="Hazard Lights">⚠️</button>
+                <button id="btn-hud-pause" class="hud-btn-circle" title="Pause Game">⏸</button>
+            </div>
+
+            <!-- Warning / GPS Indicator Overlay -->
+            <div id="hud-toast" class="hidden">
+                <span id="toast-message">WAYPOINT REACHED!</span>
+            </div>
+
+            <!-- Countdown Timer -->
+            <div id="countdown-overlay" class="hidden">
+                <span id="countdown-text">READY</span>
+            </div>
+        </div>
+
+        <!-- HTML Menu Screens -->
+        <!-- 1. MAIN MENU -->
+        <div id="main-menu" class="screen menu-screen hidden">
+            <div class="menu-glass-panel">
+                <h1 class="menu-logo neon-blue-glow">CITY<br><span class="neon-pink-glow">DRIVER</span></h1>
+                <p class="menu-tagline">3D REALISTIC DRIVING simulator</p>
+
+                <div class="menu-buttons">
+                    <button id="btn-start" class="menu-btn primary-neon-btn"><span>START MISSIONS</span></button>
+                    <button id="btn-garage" class="menu-btn neon-btn"><span>GARAGE (SELECT VEHICLE)</span></button>
+                    <button id="btn-highscores" class="menu-btn neon-btn"><span>LEADERBOARD</span></button>
+                    <button id="btn-achievements" class="menu-btn neon-btn"><span>ACHIEVEMENTS</span></button>
+                    <button id="btn-settings" class="menu-btn neon-btn"><span>SETTINGS</span></button>
+                    <button id="btn-instructions" class="menu-btn neon-btn"><span>DRIVING MANUAL</span></button>
+                </div>
+
+                <div class="menu-footer">
+                    <span id="daily-reward-claim-btn" class="daily-reward-badge neon-blink-border">CLAIM DAILY REWARD (+100 COINS)</span>
+                    <span class="footer-version">v2.0 // THREE.JS 3D ENGINE</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. GARAGE (VEHICLE SELECT) SCREEN -->
+        <div id="garage-screen" class="screen menu-screen hidden">
+            <div class="menu-glass-panel garage-layout">
+                <div class="panel-header">
+                    <h2>GARAGE</h2>
+                    <div class="garage-coins">COINS: <span id="garage-coin-count" class="neon-yellow-text">0</span></div>
+                </div>
+
+                <div class="garage-main">
+                    <!-- Carousel of Cars -->
+                    <div class="car-viewer-pane">
+                        <!-- Three.js Car rendering container inside Garage -->
+                        <div id="garage-car-3d-container"></div>
+                        <div class="car-selection-controls">
+                            <button id="btn-car-prev" class="car-nav-btn">&lt;</button>
+                            <span id="selected-car-name" class="car-title">SEDAN-200</span>
+                            <button id="btn-car-next" class="car-nav-btn">&gt;</button>
+                        </div>
+                    </div>
+
+                    <!-- Car Stats Details -->
+                    <div class="car-stats-pane">
+                        <div class="stat-row">
+                            <span class="stat-name">SPEED</span>
+                            <div class="stat-bar-bg"><div id="stat-bar-speed" class="stat-bar-fill speed-color"></div></div>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-name">ACCELERATION</span>
+                            <div class="stat-bar-bg"><div id="stat-bar-accel" class="stat-bar-fill accel-color"></div></div>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-name">HANDLING</span>
+                            <div class="stat-bar-bg"><div id="stat-bar-handle" class="stat-bar-fill handle-color"></div></div>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-name">FUEL CAPACITY</span>
+                            <div class="stat-bar-bg"><div id="stat-bar-nitro" class="stat-bar-fill nitro-color"></div></div>
+                        </div>
+
+                        <div class="car-purchase-section">
+                            <p id="car-description" class="car-desc">Compact urban sedan. Good handling and fuel saver.</p>
+                            <button id="btn-car-select" class="menu-btn primary-neon-btn"><span>SELECT VEHICLE</span></button>
+                            <button id="btn-car-unlock" class="menu-btn neon-btn yellow-neon-btn hidden"><span>UNLOCK FOR 500 COINS</span></button>
+                        </div>
+                    </div>
+                </div>
+
+                <button class="back-btn neon-btn"><span>BACK TO MENU</span></button>
+            </div>
+        </div>
+
+        <!-- 3. MISSION SELECT SCREEN -->
+        <div id="mission-screen" class="screen menu-screen hidden">
+            <div class="menu-glass-panel">
+                <div class="panel-header">
+                    <h2>CHOOSE MISSION</h2>
+                </div>
+
+                <div class="mission-list">
+                    <div class="mission-item active" data-mission="parking">
+                        <div class="mission-info">
+                            <span class="mission-title">PARKING TEST</span>
+                            <span class="mission-desc">Drive safely to the highlighted zone in the city and park correctly in D -> P.</span>
+                        </div>
+                        <button class="menu-btn primary-neon-btn btn-play-mission"><span>START</span></button>
+                    </div>
+                    <div class="mission-item" data-mission="traffic">
+                        <div class="mission-info">
+                            <span class="mission-title">TRAFFIC COMPLIANCE</span>
+                            <span class="mission-desc">Drive 1000m complying with traffic rules. Do not hit traffic or run red lights.</span>
+                        </div>
+                        <button class="menu-btn primary-neon-btn btn-play-mission"><span>START</span></button>
+                    </div>
+                    <div class="mission-item" data-mission="fuel">
+                        <div class="mission-info">
+                            <span class="mission-title">FUEL CONSERVATION</span>
+                            <span class="mission-desc">Reach the destination checkpoint before the vehicle runs out of fuel. Smooth driving pays off.</span>
+                        </div>
+                        <button class="menu-btn primary-neon-btn btn-play-mission"><span>START</span></button>
+                    </div>
+                    <div class="mission-item" data-mission="speed">
+                        <div class="mission-info">
+                            <span class="mission-title">SPEED RUN</span>
+                            <span class="mission-desc">Complete the checkpoint circuit before the timer expires. Be fast, but avoid crashes!</span>
+                        </div>
+                        <button class="menu-btn primary-neon-btn btn-play-mission"><span>START</span></button>
+                    </div>
+                </div>
+
+                <button id="btn-mission-back" class="back-btn neon-btn"><span>BACK TO MENU</span></button>
+            </div>
+        </div>
+
+        <!-- 4. SETTINGS SCREEN -->
+        <div id="settings-screen" class="screen menu-screen hidden">
+            <div class="menu-glass-panel">
+                <div class="panel-header">
+                    <h2>SETTINGS</h2>
+                </div>
+
+                <div class="settings-list">
+                    <div class="setting-item">
+                        <label>ENGINE AUDIO</label>
+                        <div class="toggle-group">
+                            <button id="btn-audio-toggle" class="toggle-btn active">ON</button>
+                        </div>
+                    </div>
+                    <div class="setting-item">
+                        <label>RADIO MUSIC</label>
+                        <div class="toggle-group">
+                            <button id="btn-music-toggle" class="toggle-btn active">ON</button>
+                        </div>
+                    </div>
+                    <div class="setting-item">
+                        <label>TRAFFIC DENSITY</label>
+                        <div class="selector-group">
+                            <button id="difficulty-easy" class="select-btn active">LIGHT</button>
+                            <button id="difficulty-medium" class="select-btn">NORMAL</button>
+                            <button id="difficulty-hard" class="select-btn">HEAVY</button>
+                        </div>
+                    </div>
+                    <div class="setting-item">
+                        <label>TIME OF DAY</label>
+                        <div class="selector-group">
+                            <button id="tod-auto" class="select-btn active">DYNAMIC</button>
+                            <button id="tod-day" class="select-btn">DAY</button>
+                            <button id="tod-night" class="select-btn">NIGHT</button>
+                        </div>
+                    </div>
+                    <div class="setting-item">
+                        <label>STEERING RETURN</label>
+                        <div class="toggle-group">
+                            <button id="btn-steering-return" class="toggle-btn active">AUTO-CENTER</button>
+                        </div>
+                    </div>
+                    <div class="setting-item">
+                        <label>FULLSCREEN</label>
+                        <button id="btn-fullscreen-toggle" class="toggle-btn">ACTIVATE</button>
+                    </div>
+                </div>
+
+                <button class="back-btn neon-btn"><span>BACK TO MENU</span></button>
+            </div>
+        </div>
+
+        <!-- 5. HIGH SCORES SCREEN -->
+        <div id="highscores-screen" class="screen menu-screen hidden">
+            <div class="menu-glass-panel">
+                <div class="panel-header">
+                    <h2>LEADERBOARD</h2>
+                </div>
+
+                <div class="scores-container">
+                    <table class="leaderboard-table">
+                        <thead>
+                            <tr>
+                                <th>RANK</th>
+                                <th>VEHICLE</th>
+                                <th>MISSION</th>
+                                <th>SCORE</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leaderboard-body">
+                            <!-- Populated dynamically via JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="leaderboard-controls">
+                    <button id="btn-reset-scores" class="danger-btn">RESET LEADERBOARD</button>
+                </div>
+
+                <button class="back-btn neon-btn"><span>BACK TO MENU</span></button>
+            </div>
+        </div>
+
+        <!-- 6. ACHIEVEMENTS SCREEN -->
+        <div id="achievements-screen" class="screen menu-screen hidden">
+            <div class="menu-glass-panel">
+                <div class="panel-header">
+                    <h2>ACHIEVEMENTS</h2>
+                </div>
+
+                <div class="achievements-grid" id="achievements-grid-container">
+                    <!-- Achievement items populated dynamically -->
+                </div>
+
+                <button class="back-btn neon-btn"><span>BACK TO MENU</span></button>
+            </div>
+        </div>
+
+        <!-- 7. DRIVING MANUAL (INSTRUCTIONS) SCREEN -->
+        <div id="instructions-screen" class="screen menu-screen hidden">
+            <div class="menu-glass-panel">
+                <div class="panel-header">
+                    <h2>DRIVING MANUAL</h2>
+                </div>
+
+                <div class="instructions-content">
+                    <div class="control-scheme">
+                        <h3>CONTROLS GUIDE</h3>
+                        <ul>
+                            <li><strong>Steering</strong>: Click & drag the on-screen <strong>Steering Wheel</strong>, or use keys <kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd>.</li>
+                            <li><strong>Throttle / Brake</strong>: Tap/Hold the on-screen <strong>ACCEL</strong> and <strong>BRAKE</strong> pedals, or use keys <kbd>W</kbd> (Gas) and <kbd>S</kbd> (Brake).</li>
+                            <li><strong>Gear Box</strong>: Click a gear (<strong>P, R, N, D</strong>) on the shifter panel, or use numeric keys <kbd>1</kbd> (P), <kbd>2</kbd> (R), <kbd>3</kbd> (N), <kbd>4</kbd> (D).</li>
+                            <li><strong>Blinkers</strong>: Click Left/Right arrows on the dash, or use keys <kbd>Q</kbd> (Left) and <kbd>E</kbd> (Right).</li>
+                            <li><strong>Headlights</strong>: Click the 💡 icon, or use key <kbd>H</kbd>.</li>
+                            <li><strong>Camera View</strong>: Click 🎥, or press <kbd>C</kbd> to cycle (Cockpit, Follow, Top-Down).</li>
+                        </ul>
+                    </div>
+
+                    <div class="gameplay-tips">
+                        <h3>TRAFFIC REGULATIONS</h3>
+                        <ul>
+                            <li><strong>Gears:</strong> You cannot move forward in <strong>R</strong> or backward in <strong>D</strong>. Shift to <strong>P</strong> only when fully stopped to park.</li>
+                            <li><strong>Traffic Lights:</strong> Stop behind the white lines when lights at intersections are <strong>RED</strong>. Running red lights results in penalty fines!</li>
+                            <li><strong>Collisions:</strong> Hitting buildings, streetlights, or AI traffic damage your vehicle. High damage triggers engine failure.</li>
+                            <li><strong>Turn Signals:</strong> Activate your blinkers prior to turning at intersections to earn clean driving bonus points.</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <button class="back-btn neon-btn"><span>BACK TO MENU</span></button>
+            </div>
+        </div>
+
+        <!-- 8. PAUSE SCREEN -->
+        <div id="pause-screen" class="screen modal-screen hidden">
+            <div class="modal-glass-panel">
+                <h2 class="neon-blue-text">SIMULATION PAUSED</h2>
+                <div class="modal-buttons">
+                    <button id="btn-resume" class="menu-btn primary-neon-btn"><span>RESUME</span></button>
+                    <button id="btn-pause-restart" class="menu-btn neon-btn"><span>RESTART</span></button>
+                    <button id="btn-pause-menu" class="menu-btn neon-btn"><span>ABANDON MISSION</span></button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 9. MISSION COMPLETE / VICTORY SCREEN -->
+        <div id="victory-screen" class="screen modal-screen hidden">
+            <div class="modal-glass-panel">
+                <h2 class="neon-blue-text glitched-text" data-text="MISSION SUCCESS">MISSION ACCOMPLISHED</h2>
+                
+                <div class="gameover-stats">
+                    <div class="gameover-stat-row">
+                        <span>MISSION TIME:</span>
+                        <strong id="vic-time" class="neon-blue-text">0.0s</strong>
+                    </div>
+                    <div class="gameover-stat-row">
+                        <span>RULES BONUS:</span>
+                        <strong id="vic-bonus" class="neon-yellow-text">+0 COINS</strong>
+                    </div>
+                    <div class="gameover-stat-row">
+                        <span>PENALTIES COMPLIED:</span>
+                        <strong id="vic-penalties" class="neon-red-text">-0 COINS</strong>
+                    </div>
+                    <div class="gameover-stat-row">
+                        <span>TOTAL EARNED:</span>
+                        <strong id="vic-total" class="neon-yellow-text">0 COINS</strong>
+                    </div>
+                </div>
+
+                <div class="modal-buttons">
+                    <button id="btn-victory-continue" class="menu-btn primary-neon-btn"><span>CONTINUE</span></button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 10. GAME OVER SCREEN -->
+        <div id="gameover-screen" class="screen modal-screen hidden">
+            <div class="modal-glass-panel">
+                <h2 class="neon-pink-text glitched-text" data-text="MISSION FAILED">TEST TERMINATED</h2>
+                
+                <div class="gameover-stats">
+                    <div class="gameover-stat-row">
+                        <span>REASON:</span>
+                        <strong id="go-reason" class="neon-pink-text">COLLISION DAMAGE</strong>
+                    </div>
+                    <div class="gameover-stat-row">
+                        <span>COINS COLLECTED:</span>
+                        <strong id="go-coins" class="neon-yellow-text">0</strong>
+                    </div>
+                    <div class="gameover-stat-row">
+                        <span>TOTAL SCORE:</span>
+                        <strong id="go-score" class="neon-blue-text">0</strong>
+                    </div>
+                </div>
+
+                <div class="modal-buttons">
+                    <button id="btn-gameover-restart" class="menu-btn primary-neon-btn"><span>RESTART TEST</span></button>
+                    <button id="btn-gameover-menu" class="menu-btn neon-btn"><span>MAIN MENU</span></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast for achievements -->
+    <div id="achievement-toast" class="hidden">
+        <div class="toast-icon">🏆</div>
+        <div class="toast-content">
+            <span class="toast-title">ACHIEVEMENT UNLOCKED!</span>
+            <span id="toast-achievement-name" class="toast-name">SPEED DEMON</span>
+        </div>
+    </div>
+
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Game Logic Files -->
+    <script src="script.js"></script>
+</body>
+</html>
